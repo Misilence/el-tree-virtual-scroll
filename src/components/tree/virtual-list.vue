@@ -76,7 +76,22 @@ export default {
   },
   created() {},
   mounted() {
-    const cHeight = this.$refs.list.clientHeight
+    // const cHeight = this.$refs.list.clientHeight
+    // 优先使用传入的 height prop，如果为 0 则从 DOM 获取
+    let cHeight = 0
+    if (this.height) {
+      cHeight = typeof this.height === 'number' ? this.height : parseInt(this.height) || 0
+    }
+    
+    // 如果 height prop 无效，尝试从 DOM 获取
+    if (!cHeight && this.$refs.list) {
+      cHeight = this.$refs.list.clientHeight
+    }
+    
+    // 如果还是 0，使用默认值 300
+    // if (!cHeight) {
+    //   cHeight = 300
+    // }
     this.maxCount = Math.ceil(cHeight / this.itemSize)
     this.realContainerHeight = cHeight
     this.scrollCache[0] = 0
