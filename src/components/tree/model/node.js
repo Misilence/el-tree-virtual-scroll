@@ -224,51 +224,74 @@ export default class Node {
   updateChildren() {
     const newChildren = this.getChildren() || []
     const childNodes = this.childNodes
-    const oldData = childNodes.map((node) => node.data)
-
-    let i = 0,
-      newNodeKey,
-      oldNodeKey,
-      oldIndex,
-      newDataMap = {}
-    while (i < newChildren.length) {
-      /**新 NODE_KEY */
-      newNodeKey = newChildren[i][NODE_KEY]
-      /**旧 NODE_KEY */
-      if (i < childNodes.length) {
-        oldNodeKey = childNodes[i].data[NODE_KEY]
-      } else {
-        oldNodeKey = null
+    console.log(`updateChildren: childNodes.length: ${childNodes.length}, newChildren.length: ${newChildren.length}`)
+    
+    // 保存旧数据的映射，用于后续删除
+    const oldDataMap = new Map()
+    childNodes.forEach((node, index) => {
+      const key = node.data[NODE_KEY]
+      if (key !== undefined) {
+        oldDataMap.set(key, node.data)
       }
+    })
 
-      if (newNodeKey === oldNodeKey) {
-        newDataMap[newNodeKey] = { index: i, data: childNodes[i].data }
+    // 记录新数据中已匹配的节点
+    const newDataMap = new Map()
+
+    let i = 0
+    while (i < newChildren.length) {
+      const newNodeKey = newChildren[i][NODE_KEY]
+      const currentOldNode = i < childNodes.length ? childNodes[i] : null
+      const oldNodeKey = currentOldNode ? currentOldNode.data[NODE_KEY] : null
+
+      if (newNodeKey !== undefined && newNodeKey === oldNodeKey) {
+        // 情况1: 位置和 key 都匹配，保留节点
+        newDataMap.set(newNodeKey, currentOldNode.data)
+        i++
       } else {
-        if (isUndef(oldIndex)) {
-          this.insertChild({ data: newChildren[i] }, i)
-        } else {
-          oldIndex = childNodes.findIndex((node) => node.data[NODE_KEY] === newNodeKey)
-          /**节点还在，但位置改变 */
-          if (oldIndex > -1) {
-            childNodes.splice(i, 0, ...childNodes.splice(oldIndex, 1))
-            newDataMap[newNodeKey] = { index: i, data: newChildren[i] }
-            /**新节点 */
-          } else {
-            this.insertChild({ data: newChildren[i] }, i)
+        // 情况2: 不匹配，需要查找或创建
+        let matchedOldIndex = -1
+        
+        // 先尝试在整个 childNodes 中查找匹配的节点
+        if (newNodeKey !== undefined) {
+          matchedOldIndex = childNodes.findIndex((node) => {
+            return node.data[NODE_KEY] === newNodeKey
+          })
+        }
+
+        if (matchedOldIndex > -1) {
+          // 情况2a: 找到了匹配的节点，只是位置改变了
+          const matchedNode = childNodes[matchedOldIndex]
+          // 移动节点到正确位置
+          if (matchedOldIndex !== i) {
+            childNodes.splice(matchedOldIndex, 1)
+            childNodes.splice(i, 0, matchedNode)
           }
+          newDataMap.set(newNodeKey, matchedNode.data)
+          i++
+        } else {
+          // 情况2b: 没找到匹配的节点，创建新节点
+          this.insertChild({ data: newChildren[i] }, i)
+          // 如果新节点有 key，记录到 newDataMap
+          if (newNodeKey !== undefined) {
+            newDataMap.set(newNodeKey, newChildren[i])
+          }
+          i++
         }
       }
-      i++
     }
 
+    // 删除不在新数据中的旧节点
     if (!this.store.lazy) {
-      oldData.forEach((item) => {
-        if (!newDataMap[item[NODE_KEY]]) this.removeChildByData(item)
+      oldDataMap.forEach((oldData, key) => {
+        if (!newDataMap.has(key)) {
+          console.log(`删除节点: key=${key}, subjectCode=${oldData.subjectCode}`)
+          this.removeChildByData(oldData)
+        }
       })
     }
 
     this.updateLeafState()
-
     reInitChecked(this)
   }
 
